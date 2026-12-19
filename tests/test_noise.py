@@ -123,3 +123,10 @@ def test_plan_for_and_external_variants():
     assert set(plan_for("finetuned_int4", 3, quality).values()) == {"int4"}
     assert plan_for("mixed_top4", 3, quality) == {0: "int4", 1: "int8", 2: "int8"}
     assert "finetuned_gptq4" in EXTERNAL
+
+
+def test_harness_rows_do_not_set_the_pass1_floor():
+    ci = [{"variant": "fp16_eager", "kind": "harness", "diff_vs_fp16": "-0.042"},
+          {"variant": "fp16_bs8", "kind": "noise", "diff_vs_fp16": "-0.002"}]
+    c = {x["check"]: x for x in calibration_checks(THR, floor_summary(NOISE), 3, ci)}
+    assert c["pass1_drop"]["ok"] and c["pass1_drop"]["floor"] == pytest.approx(0.002)

@@ -142,6 +142,17 @@ A threshold is only useful if it sits above the noise and below the damage. Two 
 
 **GPTQ** (`src/gptq.py`, `scripts/12_gptq.py`). Plain INT4 rounds every weight to the nearest level and fails the gate. GPTQ uses the same INT4 format (group 128, same bit cost) but rounds one column at a time and pushes the error onto the columns not yet rounded, weighted by the inverse Hessian of that layer's inputs. It is a plain-PyTorch implementation using simulated quantization, so it measures quality, not speed. Calibration is 128 sequences of 512 tokens from the CodeAlpaca training split, never the held-out set or MBPP. `results/gptq_layer_error.csv` holds the per-layer output error of RTN and GPTQ on the calibration data, and the tests check that GPTQ is lower on every layer of a test model.
 
+**A finding about padding.** The first noise run put eager attention in the pass@1 floor, and it cost 4.2 points (95% interval -6.0 to -2.4), while the same model scored identically on the 20 unpadded regression prompts (KL 0.000009, 100% exact match). `scripts/15_eager_check.py` reran the 22 problems that SDPA solved and eager failed:
+
+| Setting | Passes again (of 22) |
+|---|---|
+| SDPA, batch 1 (no padding) | 20 |
+| SDPA, batch 4 (left padding) | 20 |
+| eager, batch 1 (no padding) | 21 |
+| eager, batch 4 (left padding) | 14 |
+
+Eager attention is fine without padding and loses ground only in left-padded batches. So the 4.2 points come from how padded batches are handled, not from the attention numerics, and that row is labelled `harness` in the report and kept out of the pass@1 floor. Every fine-tuned and quantized variant in the results tables is scored with the same SDPA batch-16 setup, so the comparisons between them are not affected. I did not pin down the exact cause inside the eager path. The check ran on 23 problems, so treat the counts as direction, not measurement.
+
 <!-- BEGIN AUTO: gate-report -->
 | Variant | Bits | Loss | pass@1 | KL | Top-1 agree | New flags | Verdict |
 |---|---|---|---|---|---|---|---|
@@ -168,7 +179,7 @@ Floor = worst case over the `noise` rows: KL 0.000009, top-1 99.73%, new flags 0
 | kl_mean | 0.005 | 9e-06 | 2.7e-05 | OK |
 | top1_disagreement | 0.02 | 0.00266 | 0.00798 | OK |
 | new_flags | 0 | 0 | 0 | OK |
-| pass1_drop | 0.03 | 0.042 | 0.042 | TOO TIGHT |
+| pass1_drop | 0.03 | 0.002 | 0.002 | OK |
 
 ### MBPP pass@1 with 95% intervals
 
@@ -180,8 +191,8 @@ Floor = worst case over the `noise` rows: KL 0.000009, top-1 99.73%, new flags 0
 | mixed_top4 | model | 22.8% | 19.3 to 26.7 | - | - |
 | mixed_top8 | model | 25.2% | 21.6 to 29.2 | - | - |
 | finetuned_gptq4 | model | 27.4% | 23.7 to 31.5 | -2.2 pts [-5.4, +1.0] | 0.222 |
-| fp16_eager | noise | 25.4% | 21.8 to 29.4 | -4.2 pts [-6.0, -2.4] | 0.000 |
 | fp16_bs8 | noise | 29.4% | 25.6 to 33.5 | -0.2 pts [-1.0, +0.4] | 1.000 |
+| fp16_eager | harness | 25.4% | 21.8 to 29.4 | -4.2 pts [-6.0, -2.4] | 0.000 |
 <!-- END AUTO: gate-report -->
 
 ## Repo layout

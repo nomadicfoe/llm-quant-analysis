@@ -40,6 +40,8 @@ per_path = res_dir / "pass1_per_problem.csv"
 quality = {r["variant"]: r for r in read_csv(res_dir / "quality.csv")}
 model_variants = [REF] + [v for v in cc["variants"] if v != REF]
 noise_variants = cc["noise_variants"]
+harness_variants = cc.get("harness_variants", [])
+extra_variants = noise_variants + harness_variants
 
 # ---- load cached per-problem table: task_id -> {variant: 0/1}
 table: dict[str, dict[str, int]] = {}
@@ -81,11 +83,11 @@ if cfg["_args"]["rerun"]:
         log.info("%s regenerated, pass@1 %.4f", v, p1)
         merge_generations(v)          # replace any older cached column
 
-for v in model_variants + noise_variants:
+for v in model_variants + extra_variants:
     if not has(v):
         merge_generations(v)
 
-present = [v for v in model_variants + noise_variants if has(v)]
+present = [v for v in model_variants + extra_variants if has(v)]
 if table:
     with open(per_path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["task_id"] + present)
@@ -96,8 +98,8 @@ if table:
 # ---- statistics
 rows = []
 ref_vec = [table[t][REF] for t in sorted(table, key=int)] if has(REF) else None
-for v in model_variants + noise_variants:
-    kind = "noise" if v in noise_variants else "model"
+for v in model_variants + extra_variants:
+    kind = "noise" if v in noise_variants else "harness" if v in harness_variants else "model"
     if has(v):
         vec = [table[t][v] for t in sorted(table, key=int)]
         n, k = len(vec), sum(vec)

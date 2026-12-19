@@ -1,0 +1,5 @@
+attn,batch,only_sdpa_set,only_eager_set
+sdpa,1,20/22,1/1
+sdpa,4,20/22,1/1
+eager,1,21/22,0/1
+eager,4,14/22,0/1

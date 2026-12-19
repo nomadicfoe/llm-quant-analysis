@@ -88,5 +88,6 @@ gptq:
 # MBPP pass@1 intervals (scripts/13_confidence.py)
 confidence:
   variants: [finetuned_int8, finetuned_int4, mixed_top4, mixed_top8, finetuned_gptq4]
-  noise_variants: [fp16_eager, fp16_bs8]   # made by 11_noise_floor.py --pass1
+  noise_variants: [fp16_bs8]               # pass@1 under a change that should not matter (11_noise_floor.py --pass1)
+  harness_variants: [fp16_eager]           # eager attention with padded batches; not model noise, see README
   n_boot: 10000
