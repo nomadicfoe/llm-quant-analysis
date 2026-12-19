@@ -1,0 +1,6 @@
+variant,n_prompts,golden_exact_match,ref_flags,n_tokens,kl_mean,top1_agreement,exact_match_rate,prefix_match_frac,new_flags
+finetuned_fp16,20,,2,,,,,,
+finetuned_int8,20,,2,753,0.000616,0.99469,0.75,0.8411,0
+finetuned_int4,20,,2,753,0.062662,0.93891,0.15,0.281,0
+mixed_top4,20,,2,753,0.046558,0.94157,0.15,0.2712,0
+mixed_top8,20,,2,753,0.036376,0.95352,0.15,0.3512,0

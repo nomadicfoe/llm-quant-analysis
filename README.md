@@ -118,7 +118,19 @@ python scripts/10_gate.py                           # INT8 required: passes
 python scripts/10_gate.py --require finetuned_int4  # same data, INT4 required: exits 1
 ```
 
-<!-- Fill in from results/parity_report.md after running 09_parity.py on Kaggle -->
+### Results (20 prompts, FP16 reference, Qwen2.5-0.5B fine-tuned)
+
+| Variant | Bits | Loss | pass@1 | KL | Top-1 agree | New flags | Verdict |
+|---|---|---|---|---|---|---|---|
+| finetuned_int8 | 8 | +0.1% | +0.4 pts | 0.0006 | 99.5% | 0 | PASS (required) |
+| finetuned_int4 | 4 | +15.5% | -6.6 pts | 0.0627 | 93.9% | 0 | FAIL |
+| mixed_top4 | 4.67 | +10.4% | -6.8 pts | 0.0466 | 94.2% | 0 | FAIL |
+| mixed_top8 | 5.33 | +6.9% | -4.4 pts | 0.0364 | 95.4% | 0 | FAIL |
+
+- INT8 stays within 0.0006 nats per token of FP16 and picks the same top token 99.5% of the time, with no new silent failures. It passes.
+- INT4 and both mixed layouts fail the gate. KL ranks them the same way held-out loss does (top-8 < top-4 < INT4), a second measure that supports sensitivity-guided layer placement.
+- No variant produced a new empty, truncated, syntax-error, repeating or invalid-JSON output on this suite. On this model, INT4 shows up as drift in token probabilities, not as visibly broken outputs.
+- Limits: 20 prompts, about 1,800 scored tokens, one run. The KL limit is set from the INT8 measurement on this model, so it is not a general rule.
 
 ## Repo layout
 

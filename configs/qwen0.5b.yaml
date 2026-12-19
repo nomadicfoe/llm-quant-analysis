@@ -58,17 +58,17 @@ benchmark:
 
 # Parity gate: how far a quantized variant may drift from the FP16 reference.
 # quality.csv metrics (loss, pass@1) are already measured. kl / agreement / flags
-# come from scripts/09_parity.py. Start values for kl and agreement are a first
-# guess; tune them after the first real run on Kaggle.
+# come from scripts/09_parity.py. The kl limit is about 8x the measured INT8 drift
+# (kl 0.0006, top-1 99.5% on Qwen2.5-0.5B).
 parity:
   prompts_file: configs/regression_prompts.json
   max_new_tokens: 96
   variants: [finetuned_int8, finetuned_int4, mixed_top4, mixed_top8]
   required: [finetuned_int8]   # gate exits 1 only if one of these fails; the rest are reported
-  strict: false                # true = a metric missing from parity.csv counts as a failure
+  strict: true                # true = a metric missing from parity.csv counts as a failure
   thresholds:
     max_loss_rel_increase: 0.02   # held-out loss may rise at most 2% vs FP16
     max_pass1_drop: 0.03          # 3 points; MBPP at n=500 has about +-2 points of noise
-    max_kl_mean: 0.02             # mean per-token KL(FP16 || candidate), nats
-    min_top1_agreement: 0.97      # share of positions where both models pick the same top token
+    max_kl_mean: 0.005             # mean per-token KL(FP16 || candidate), nats
+    min_top1_agreement: 0.98      # share of positions where both models pick the same top token
     max_new_flags: 0              # silent failures the candidate has and FP16 does not
