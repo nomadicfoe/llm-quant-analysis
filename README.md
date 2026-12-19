@@ -102,6 +102,11 @@ pass@1 did not confirm this cleanly (top-4 slightly below random-4, top-8 tied w
 4. No individual activation or weight statistic significantly predicted per-layer INT4 sensitivity in this model, though outlier-channel fraction and reconstruction error showed the (non-significant) expected direction.
 5. A sensitivity-guided mixed INT4/INT8 layout recovered meaningfully more quality than random layer placement at matched bit budgets (~30% more of the gap closed at both k=4 and k=8), showing the ranking has practical value even when no individual layer stands out.
 
+6. INT8 passes the parity gate. Its KL (0.0006) is about 70 times the measured noise floor (0.000009) and about 2.3 times what a plain bfloat16 cast does (0.00026), and it is far below INT4 (0.063). INT4 and both mixed layouts fail on KL, top-1 agreement and loss. None of them produced a new silent failure on the 20 regression prompts.
+7. GPTQ at 4 bits closes about 60% of the plain INT4 gap in both loss (+15.5% to +6.1%) and KL (0.063 to 0.025). It beats the 5.33-bit sensitivity-guided mix on loss, KL and top-1 agreement, and its calibration takes about 3 minutes against a 24-layer sweep. It still fails the gate (KL 0.025 against 0.005, top-1 97.3% against 98%, loss +6.1% against 2%). Its pass@1 drop of 2.2 points has an interval of -5.4 to +1.0, so it is not distinguishable from zero.
+8. MBPP pass@1 at n=500 has a 95% interval of about 4 points either way. Paired against FP16, INT8 is +0.4 points (-1.0 to +1.8) and INT4 is -6.6 points (-10.2 to -3.0). Changing the batch size alone moves pass@1 by -0.2 points (-1.0 to +0.4).
+9. A test setup can look like model noise. Eager attention cost 4.2 points on MBPP while unpadded outputs were identical, and the rerun showed the loss only appears with left-padded batches. That row is labelled as a harness effect and kept out of the noise floor.
+
 ## Parity gate and regression suite
 
 Quality tables show how much a quantized model got worse on average. The gate answers a different question: **does this variant still behave like the FP16 reference, and can a CI job say so automatically?**
