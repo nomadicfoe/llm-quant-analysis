@@ -1,0 +1,6 @@
+variant,kind,n_prompts,n_tokens,kl_mean,top1_agreement,exact_match_rate,prefix_match_frac,new_flags,ref_flags
+fp16_rerun,noise,20,753,0.0,1.0,1.0,1.0,0,2
+fp16_batched,noise,20,753,5e-06,0.99734,,,,
+fp16_eager,noise,20,753,9e-06,1.0,1.0,1.0,0,2
+fp32_upcast,noise,20,753,4e-06,1.0,1.0,1.0,0,2
+bf16,reference,20,753,0.000263,0.99734,0.95,0.98,0,2
