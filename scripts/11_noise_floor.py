@@ -91,7 +91,8 @@ if cfg["_args"]["pass1"] and not cfg.get("_smoke"):
     path = f"{res_dir}/generations/fp16_eager.jsonl"
     if not os.path.exists(path):
         cand = load_finetuned(cfg, attn_implementation="eager")
-        log.info("fp16_eager pass@1 %.4f", mbpp_pass_at_1(cand, tok, problems, cfg, save_to=path))
+        cfg4 = {**cfg, "eval": {**cfg["eval"], "batch_size": 4}}  # eager attention needs much more memory
+        log.info("fp16_eager pass@1 %.4f", mbpp_pass_at_1(cand, tok, problems, cfg4, save_to=path))
         free(cand)
     path = f"{res_dir}/generations/fp16_bs8.jsonl"
     if not os.path.exists(path):

@@ -7,3 +7,4 @@ mixed_top4,finetuned,mixed,0.57285,0.228,500,4.67,15 16 17 23
 mixed_random4,finetuned,mixed,0.58143,0.242,500,4.67,0 3 20 23
 mixed_top8,finetuned,mixed,0.55466,0.252,500,5.33,3 10 13 14 15 16 17 23
 mixed_random8,finetuned,mixed,0.56855,0.242,500,5.33,2 3 4 7 8 13 17 22
+finetuned_gptq4,finetuned,gptq4,0.55087,0.274,500,4.0,
