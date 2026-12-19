@@ -31,6 +31,8 @@ Two quantization tracks on purpose. Simulated quantization gives exact per-layer
 06_layer_stats     activation / weight statistics per layer, correlate with sensitivity
 07_mixed_precision top-k sensitive layers INT8, rest INT4, plus random-k control
 08_plots           all figures from CSVs
+09_parity          output parity vs FP16 on a fixed regression suite (KL, top-1 agreement, silent failures)
+10_gate            pass/fail verdict against thresholds, exits 1 on a required failure (runs in CI)
 ```
 
 ## Results
@@ -100,6 +102,24 @@ pass@1 did not confirm this cleanly (top-4 slightly below random-4, top-8 tied w
 4. No individual activation or weight statistic significantly predicted per-layer INT4 sensitivity in this model, though outlier-channel fraction and reconstruction error showed the (non-significant) expected direction.
 5. A sensitivity-guided mixed INT4/INT8 layout recovered meaningfully more quality than random layer placement at matched bit budgets (~30% more of the gap closed at both k=4 and k=8), showing the ranking has practical value even when no individual layer stands out.
 
+## Parity gate and regression suite
+
+Quality tables show how much a quantized model got worse on average. The gate answers a different question: **does this variant still behave like the FP16 reference, and can a CI job say so automatically?**
+
+- `scripts/09_parity.py` runs 20 fixed prompts (basic, ambiguous, edge, format, long-context; `configs/regression_prompts.json`) through FP16 and each variant. Both models score the same FP16 continuation, so one early token difference cannot cascade. It reports mean per-token KL divergence and top-1 token agreement. Each variant also generates on its own, and the run flags silent failures the reference does not have: empty output, truncation, syntax errors, repetition loops, invalid JSON.
+- FP16 outputs are saved as a golden trace (`results/regression/golden_trace.jsonl`). Re-running on any new checkpoint compares against it and reports drift.
+- `scripts/10_gate.py` combines those numbers with held-out loss and MBPP pass@1 from `quality.csv`, checks them against thresholds in the config, writes `results/parity_report.md`, and exits 1 if a required variant fails.
+- GitHub Actions runs the gate on every push, plus tests that prove it works: an identical model passes, a damaged one fails, INT4 drifts more than INT8.
+
+Thresholds (config `parity.thresholds`): loss up at most 2%, pass@1 down at most 3 points (MBPP at n=500 has about 2 points of noise, so the gate leans on KL and agreement), mean KL at most 0.02, top-1 agreement at least 97%, zero new silent failures.
+
+```bash
+python scripts/10_gate.py                           # INT8 required: passes
+python scripts/10_gate.py --require finetuned_int4  # same data, INT4 required: exits 1
+```
+
+<!-- Fill in from results/parity_report.md after running 09_parity.py on Kaggle -->
+
 ## Repo layout
 
 ```
@@ -116,9 +136,10 @@ RUNBOOK.md    step-by-step procedure including Kaggle setup
 
 ```bash
 pip install -r requirements.txt
-for s in 01_baseline 02_finetune 03_quantize_eval 04_benchmark 05_sensitivity 06_layer_stats 07_mixed_precision 08_plots; do
+for s in 01_baseline 02_finetune 03_quantize_eval 04_benchmark 05_sensitivity 06_layer_stats 07_mixed_precision 08_plots 09_parity; do
   python scripts/$s.py --config configs/qwen0.5b.yaml
 done
+python scripts/10_gate.py
 ```
 
 ## Not in scope

@@ -8,7 +8,6 @@ import json
 import random
 from pathlib import Path
 
-from datasets import load_dataset
 
 PROMPT_TEMPLATE = "### Instruction:\n{instruction}\n\n### Response:\n"
 
@@ -38,6 +37,7 @@ def load_codealpaca(cfg: dict) -> tuple[list[dict], list[dict]]:
         d = json.loads(cache.read_text())
         return d["train"], d["heldout"]
 
+    from datasets import load_dataset
     ds = load_dataset(cfg["data"]["train_dataset"], split="train")
     rows = [ex for ex in ds if _looks_like_python(ex)]
     rng = random.Random(cfg["seed"])
@@ -58,6 +58,7 @@ def load_codealpaca(cfg: dict) -> tuple[list[dict], list[dict]]:
 
 def load_mbpp(cfg: dict) -> list[dict]:
     """Returns MBPP problems as {"task_id", "prompt", "tests", "setup"}."""
+    from datasets import load_dataset
     ds = load_dataset(cfg["data"]["mbpp_dataset"], cfg["data"]["mbpp_config"],
                       split=cfg["data"]["mbpp_split"])
     problems = []

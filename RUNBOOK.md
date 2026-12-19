@@ -191,6 +191,27 @@ About 3x the GPU time. Only do this after 0.5B is complete and written up.
 
 ---
 
+## 7. Parity gate (about 15 min of GPU, then CPU only)
+
+Needs the merged checkpoint (restore it as in section 2.4; the Kaggle dataset has the files flat, so use `cp -r /kaggle/input/llm-quant-ckpt/* checkpoints/merged_fp16/`).
+
+```bash
+!python scripts/09_parity.py --smoke      # 5 prompts, 16 tokens, writes *_smoke files only
+!python scripts/09_parity.py              # full run, 20 prompts
+!python scripts/10_gate.py
+```
+Output: `results/parity.csv`, `results/regression/` (golden trace plus per-variant outputs), `results/parity_report.md`.
+First full run writes the golden trace from the real FP16 model. Later runs compare FP16 against it and log the share of identical outputs. `--update-golden` replaces it on purpose.
+
+After the first real run:
+1. Read `results/parity.csv`. The KL and agreement thresholds in the config are first guesses. If INT8 sits far from the limit, tighten it. Do not loosen a limit just to make a variant pass.
+2. Set `parity.strict: true` in the config so a missing metric fails the gate.
+3. Push `results/` (CSVs, `regression/`, `parity_report.md`). CI then gates on the real numbers.
+
+Resumable: variants already in `parity.csv` are skipped (`--force` redoes them).
+
+---
+
 ## Troubleshooting
 
 | Symptom | Fix |

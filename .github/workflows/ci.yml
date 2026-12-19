@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  parity-gate:
+    # Reads the committed CSVs. No model, no GPU. Fails the build if a required
+    # variant (see parity.required in the config) drifts past its thresholds.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pyyaml
+      - name: Run parity gate
+        run: |
+          python scripts/10_gate.py | tee gate_output.txt
+      - name: Show report in the run summary
+        if: always()
+        run: |
+          echo "### Parity gate" >> "$GITHUB_STEP_SUMMARY"
+          cat results/parity_report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parity-report
+          path: results/parity_report.md
+
+  tests:
+    # Proves the gate logic works: identical model passes, damaged model fails,
+    # more aggressive quantization drifts more. Uses a tiny random model on CPU.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers tokenizers numpy tqdm pyyaml pytest
+      - run: pytest -q tests
