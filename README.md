@@ -111,7 +111,7 @@ Quality tables show how much a quantized model got worse on average. The gate an
 - `scripts/10_gate.py` combines those numbers with held-out loss and MBPP pass@1 from `quality.csv`, checks them against thresholds in the config, writes `results/parity_report.md`, and exits 1 if a required variant fails.
 - GitHub Actions runs the gate on every push, plus tests that prove it works: an identical model passes, a damaged one fails, INT4 drifts more than INT8.
 
-Thresholds (config `parity.thresholds`): loss up at most 2%, pass@1 down at most 3 points (MBPP at n=500 has about 2 points of noise, so the gate leans on KL and agreement), mean KL at most 0.02, top-1 agreement at least 97%, zero new silent failures.
+Thresholds (config `parity.thresholds`): loss up at most 2%, pass@1 down at most 3 points (MBPP at n=500 has about 2 points of noise, so the gate leans on KL and agreement), mean KL at most 0.005 (about 8x the measured INT8 drift), top-1 agreement at least 98%, zero new silent failures.
 
 ```bash
 python scripts/10_gate.py                           # INT8 required: passes
@@ -132,15 +132,29 @@ python scripts/10_gate.py --require finetuned_int4  # same data, INT4 required: 
 - No variant produced a new empty, truncated, syntax-error, repeating or invalid-JSON output on this suite. On this model, INT4 shows up as drift in token probabilities, not as visibly broken outputs.
 - Limits: 20 prompts, about 1,800 scored tokens, one run. The KL limit is set from the INT8 measurement on this model, so it is not a general rule.
 
+### Calibrating the gate, and a better 4-bit method
+
+A threshold is only useful if it sits above the noise and below the damage. Two additions check that.
+
+**Noise floor** (`scripts/11_noise_floor.py`). The FP16 model is compared with itself under changes that should not matter: a second run, 4 prompts per forward pass, eager instead of SDPA attention, and a float32 copy of the same weights. The worst case is the floor. `10_gate.py` checks that each threshold allows at least `parity.noise.multiplier` times that floor, and the CI test fails if one does not. bfloat16 is listed as a reference point and is not part of the floor. With `--pass1` the same changes are run through MBPP, which shows how far pass@1 moves with no quantization at all.
+
+**Confidence intervals** (`scripts/13_confidence.py`). MBPP has 500 problems, so one problem is 0.2 points and a 30% pass rate has a 95% interval of about 4 points either way (one standard error is 2). The script reports a Wilson interval per variant and a paired bootstrap interval for each variant against FP16 on the same problems, with an exact McNemar p-value.
+
+**GPTQ** (`src/gptq.py`, `scripts/12_gptq.py`). Plain INT4 rounds every weight to the nearest level and fails the gate. GPTQ uses the same INT4 format (group 128, same bit cost) but rounds one column at a time and pushes the error onto the columns not yet rounded, weighted by the inverse Hessian of that layer's inputs. It is a plain-PyTorch implementation using simulated quantization, so it measures quality, not speed. Calibration is 128 sequences of 512 tokens from the CodeAlpaca training split, never the held-out set or MBPP. `results/gptq_layer_error.csv` holds the per-layer output error of RTN and GPTQ on the calibration data, and the tests check that GPTQ is lower on every layer of a test model.
+
+<!-- BEGIN AUTO: gate-report -->
+Run `python scripts/10_gate.py && python scripts/14_update_readme.py` to fill this in.
+<!-- END AUTO: gate-report -->
+
 ## Repo layout
 
 ```
 configs/      experiment config (one YAML per model)
-src/          library code: data, model, quant, evaluate, benchmark, stats, utils
+src/          library code: data, model, quant, gptq, evaluate, benchmark, stats, parity, gate, bootstrap, utils
 scripts/      numbered pipeline steps, each writes CSVs to results/
 results/      CSVs (committed), generations/ (gitignored)
 figures/      PNGs produced by 08_plots.py
-tests/        unit tests for the quantizer
+tests/        unit tests: quantizer, GPTQ, parity metrics, gate, noise floor, confidence intervals
 RUNBOOK.md    step-by-step procedure including Kaggle setup
 ```
 
@@ -148,7 +162,7 @@ RUNBOOK.md    step-by-step procedure including Kaggle setup
 
 ```bash
 pip install -r requirements.txt
-for s in 01_baseline 02_finetune 03_quantize_eval 04_benchmark 05_sensitivity 06_layer_stats 07_mixed_precision 08_plots 09_parity; do
+for s in 01_baseline 02_finetune 03_quantize_eval 04_benchmark 05_sensitivity 06_layer_stats 07_mixed_precision 08_plots 09_parity 11_noise_floor 12_gptq 13_confidence; do
   python scripts/$s.py --config configs/qwen0.5b.yaml
 done
 python scripts/10_gate.py
@@ -156,4 +170,4 @@ python scripts/10_gate.py
 
 ## Not in scope
 
-No CUDA kernels, no QAT, no GPTQ/AWQ reimplementation, no 7B+ models, no serving stack. The contribution is the controlled experimental analysis and the sensitivity-guided mixed-precision layout.
+No CUDA kernels, no QAT, no AWQ, no 7B+ models, no serving stack. GPTQ is simulated (weights are dequantized in place), so it measures quality, not speed. The contribution is the controlled experimental analysis, the sensitivity-guided mixed-precision layout, and a parity gate whose thresholds are checked against a measured noise floor.

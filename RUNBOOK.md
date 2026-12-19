@@ -212,6 +212,52 @@ Resumable: variants already in `parity.csv` are skipped (`--force` redoes them).
 
 ---
 
+## 8. Noise floor, confidence intervals and GPTQ (about 1.5 GPU hours)
+
+Do this after section 7. All scripts are resumable.
+
+**8.1 Get the new code onto Kaggle.** Push the new files to GitHub from your computer first. Then in the notebook:
+```python
+%cd /kaggle/working/proj
+!git pull
+```
+If `checkpoints/merged_fp16` is gone (new session), run the checkpoint copy cell again before anything else.
+
+**8.2 Smoke test GPTQ on the real model (3 min).** It prints how long GPTQ takes and checks the layer errors.
+```python
+!python scripts/12_gptq.py --smoke
+```
+Expect `GPTQ output error below RTN on 168 of 168 Linear layers`.
+
+**8.3 Noise floor (25 min with --pass1).**
+```python
+!python scripts/11_noise_floor.py --pass1
+```
+It ends by printing each threshold as OK or TOO TIGHT. If anything says TOO TIGHT, stop and look at it before pushing.
+
+**8.4 GPTQ through the gate (about 20 min).**
+```python
+!python scripts/12_gptq.py
+```
+
+**8.5 Confidence intervals.** First run it plain. It logs which variants have no per-problem results:
+```python
+!python scripts/13_confidence.py
+```
+Then regenerate the ones it lists (about 10 min each on a T4), for example:
+```python
+!python scripts/13_confidence.py --rerun finetuned_fp16 finetuned_int8 finetuned_int4
+```
+
+**8.6 Report, README and push.**
+```python
+!python scripts/10_gate.py
+!python scripts/14_update_readme.py
+!git add results configs README.md
+!git commit -m "noise floor, GPTQ 4-bit, pass@1 confidence intervals"
+```
+Then push with the token cell from section 1. Do not print the token.
+
 ## Troubleshooting
 
 | Symptom | Fix |

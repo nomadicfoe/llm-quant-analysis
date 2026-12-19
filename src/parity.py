@@ -114,6 +114,43 @@ def teacher_logprobs(model, prompt_ids: list[int], gen_ids: list[int]) -> torch.
     return F.log_softmax(logits[p - 1:p - 1 + len(gen_ids)], dim=-1).cpu()
 
 
+@torch.no_grad()
+def teacher_logprobs_batched(model, refs: list[dict], batch_size: int, pad_id: int) -> list[torch.Tensor]:
+    """Same numbers as teacher_logprobs, but several prompts per forward pass (right-padded).
+    Used by the noise-floor test: batch composition changes the GPU kernels, not the model."""
+    out = []
+    for i in range(0, len(refs), batch_size):
+        chunk = refs[i:i + batch_size]
+        seqs = [r["prompt_ids"] + r["gen_ids"] for r in chunk]
+        width = max(len(x) for x in seqs)
+        ids = torch.full((len(seqs), width), pad_id, dtype=torch.long)
+        mask = torch.zeros((len(seqs), width), dtype=torch.long)
+        for j, x in enumerate(seqs):
+            ids[j, :len(x)] = torch.tensor(x)
+            mask[j, :len(x)] = 1
+        hidden = model.model(input_ids=ids.to(model.device),
+                             attention_mask=mask.to(model.device)).last_hidden_state
+        for j, r in enumerate(chunk):
+            p, n = len(r["prompt_ids"]), len(r["gen_ids"])
+            if n == 0:
+                out.append(torch.zeros(0, 1))
+                continue
+            logits = model.lm_head(hidden[j, p - 1:p - 1 + n]).float()
+            out.append(F.log_softmax(logits, dim=-1).cpu())
+    return out
+
+
+def summarize_teacher_forced(refs: list[dict], cand_lps: list[torch.Tensor]) -> dict:
+    """KL and top-1 agreement only (no generation) from precomputed candidate log-probs."""
+    kl_sum = agree = n_tok = 0
+    for ref, lp in zip(refs, cand_lps):
+        k, a, n = kl_and_agreement(ref["lp"], lp)
+        kl_sum, agree, n_tok = kl_sum + k, agree + a, n_tok + n
+    return {"n_prompts": len(refs), "n_tokens": n_tok,
+            "kl_mean": round(kl_sum / max(1, n_tok), 6),
+            "top1_agreement": round(agree / max(1, n_tok), 5)}
+
+
 def build_reference(model, tok, items: list[dict], max_new_tokens: int) -> list[dict]:
     refs = []
     for it in items:

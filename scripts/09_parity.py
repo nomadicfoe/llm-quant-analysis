@@ -13,7 +13,8 @@ import json
 from _common import setup
 from src.model import load_finetuned, load_tokenizer
 from src.parity import build_reference, evaluate_candidate, golden_drift, load_prompts
-from src.quant import apply_precision, mixed, restore, uniform
+from src.quant import apply_precision, restore
+from src.variants import EXTERNAL, plan_for
 from src.utils import append_csv, done_values, read_csv
 
 
@@ -67,20 +68,14 @@ with open(f"{reg_dir}/outputs_finetuned_fp16.jsonl", "w") as f:
     f.writelines(json.dumps(r) + "\n" for r in ref_rows)
 
 
-def plan_for(name: str) -> dict:
-    if name.endswith("_int8"):
-        return uniform(n_layers, "int8")
-    if name.endswith("_int4"):
-        return uniform(n_layers, "int4")
-    layers = [int(x) for x in quality[name]["int8_layers"].split()]
-    return mixed(n_layers, layers)
-
-
 for name in pc["variants"]:
+    if name in EXTERNAL:
+        log.info("skip %s (built by its own script, see RUNBOOK)", name)
+        continue
     if name in done:
         log.info("skip %s (done)", name)
         continue
-    orig = apply_precision(model, plan_for(name), group)
+    orig = apply_precision(model, plan_for(name, n_layers, quality), group)
     row, records = evaluate_candidate(model, tok, items, refs, max_new)
     restore(model, orig)
     log.info("%-16s KL %.5f  top1 %.3f  exact %.2f  new flags %d",

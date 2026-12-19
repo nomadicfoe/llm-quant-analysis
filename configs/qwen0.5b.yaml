@@ -63,8 +63,12 @@ benchmark:
 parity:
   prompts_file: configs/regression_prompts.json
   max_new_tokens: 96
-  variants: [finetuned_int8, finetuned_int4, mixed_top4, mixed_top8]
+  variants: [finetuned_int8, finetuned_int4, mixed_top4, mixed_top8, finetuned_gptq4]
   required: [finetuned_int8]   # gate exits 1 only if one of these fails; the rest are reported
+  noise:
+    multiplier: 3              # thresholds must allow at least this many times the measured noise floor
+    enforce: false             # true = a threshold below that makes the gate exit 1 (flip after reading the report)
+    batch_size: 4              # prompts per forward pass in the batched noise test
   strict: true                # true = a metric missing from parity.csv counts as a failure
   thresholds:
     max_loss_rel_increase: 0.02   # held-out loss may rise at most 2% vs FP16
@@ -72,3 +76,17 @@ parity:
     max_kl_mean: 0.005             # mean per-token KL(FP16 || candidate), nats
     min_top1_agreement: 0.98      # share of positions where both models pick the same top token
     max_new_flags: 0              # silent failures the candidate has and FP16 does not
+
+# GPTQ: calibrated 4-bit, same format and bit cost as plain INT4 (scripts/12_gptq.py).
+# Calibration text comes from the CodeAlpaca training split only.
+gptq:
+  n_calib_seqs: 128
+  calib_seq_len: 512
+  calib_batch_size: 8
+  percdamp: 0.01
+
+# MBPP pass@1 intervals (scripts/13_confidence.py)
+confidence:
+  variants: [finetuned_int8, finetuned_int4, mixed_top4, mixed_top8, finetuned_gptq4]
+  noise_variants: [fp16_eager, fp16_bs8]   # made by 11_noise_floor.py --pass1
+  n_boot: 10000

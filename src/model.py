@@ -19,9 +19,11 @@ def load_tokenizer(cfg: dict, path: str | None = None):
 
 
 def load_model(cfg: dict, dtype: str = "float16", path: str | None = None,
-               quantization_config=None):
+               quantization_config=None, attn_implementation: str | None = None):
     """Load base model (path=None) or a merged checkpoint (path=merged_dir)."""
     kwargs = dict(torch_dtype=DTYPES[dtype])
+    if attn_implementation:
+        kwargs["attn_implementation"] = attn_implementation
     if quantization_config is not None:
         kwargs["quantization_config"] = quantization_config
         kwargs["device_map"] = "auto"
@@ -36,10 +38,11 @@ def merged_exists(cfg: dict) -> bool:
     return (Path(cfg["paths"]["merged_dir"]) / "config.json").exists()
 
 
-def load_finetuned(cfg: dict, dtype: str = "float16"):
+def load_finetuned(cfg: dict, dtype: str = "float16", attn_implementation: str | None = None):
     if not merged_exists(cfg):
         raise FileNotFoundError("No merged model. Run scripts/02_finetune.py first.")
-    return load_model(cfg, dtype=dtype, path=cfg["paths"]["merged_dir"])
+    return load_model(cfg, dtype=dtype, path=cfg["paths"]["merged_dir"],
+                      attn_implementation=attn_implementation)
 
 
 def decoder_layers(model) -> nn.ModuleList:
